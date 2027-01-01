@@ -1,0 +1,87 @@
+#creating a function, n - size, reps - number of repetitions, rho - correlation between x1 and x2, alpha - significance level
+simulate_ovb <- function(n, reps = 1000,true_beta0 = 1, true_beta1 = 2, true_beta2 = 3, rho = 0.7, alpha = 0.05) {
+  set.seed(123)  #this will guarantee the numbers stay the same every time we run the simulation
+  
+  #store estimated coefficients and confidence interval coverage
+  estimates <- numeric(reps) 
+  ci_coverage <- numeric(reps)  #this will give 1 if true beta1 is inside 95% CI, else 0
+  
+  #this loop will run the simulation 1000 times, or another value put as reps
+  for (i in 1:reps) {
+    #generating regressors
+    X1 <- rnorm(n) #x1 is derived from standard normal distribution
+    X2 <- rho * X1 + sqrt(1 - rho^2) * rnorm(n)  #to make sure x1 and x2 are correlated with each other, but not perfectly correlated
+    #this formula above will make sure to preserve the variance (1) and make sure that correlation is equal to exactly 0.7 (or any other value of rho)
+    
+    #generating error and the outcome
+    epsilon <- rnorm(n) #our unobserved term, also normally distributed
+    
+    Y <- true_beta0 + true_beta1 * X1 + true_beta2 * X2 + epsilon
+    
+    #making the estimations without X1
+    reg <- lm(Y ~ X1)
+    estimates[i] <- coef(reg)[2] #storing the estimated parameters
+    
+    #setting the confidence interval for X1 coefficient
+    ci <- confint(reg, level = 1 - alpha)[2, ]
+    ci_coverage[i] <- as.numeric(true_beta1 >= ci[1] & true_beta1 <= ci[2])
+  }
+  
+  #storing all the metrics
+  bias <- mean(estimates) - true_beta1
+  variance <- var(estimates)
+  mse <- bias^2 + variance
+  coverage_rate <- mean(ci_coverage)
+  
+  return(list(
+    estimates = estimates,
+    bias = bias,
+    variance = variance,
+    mse = mse,
+    coverage = coverage_rate
+  ))
+}
+
+#next, we will run simulations for 4 different sample sizes, using the function we created
+results_30 <- simulate_ovb(n = 30)
+results_100 <- simulate_ovb(n = 100)
+results_250 <- simulate_ovb(n = 250)
+results_1000 <- simulate_ovb(n = 1000)
+
+#this will give the plots of distributions of the estimates per each sample size
+plot(density(results_30$estimates), col = "red", lwd = 2,
+     main = "Distribution of OLS Estimates with Omitted Variable",
+     xlab = "Estimated Coefficient on X1", xlim = c(0, 4))
+lines(density(results_100$estimates), col = "blue", lwd = 2)
+lines(density(results_250$estimates), col = "purple", lwd = 2)
+lines(density(results_1000$estimates), col = "green", lwd = 2)
+abline(v = 2, lty = 2)  # true value of beta1
+legend("topright", legend = c("n = 30", "n = 100", "n = 250", "n = 1000"),
+       col = c("red", "blue","purple", "green"), lwd = 2)
+
+#summarizing the metrics from before to have a table for comparison:
+summary_df <- data.frame(
+  Sample_Size = c(30, 100, 250, 1000),
+  Bias = c(results_30$bias, results_100$bias, results_250$bias, results_1000$bias),
+  Variance = c(results_30$variance, results_100$variance,results_250$variance, results_1000$variance),
+  MSE = c(results_30$mse, results_100$mse, results_250$mse, results_1000$mse),
+  CI_Coverage = c(results_30$coverage, results_100$coverage, results_250$coverage, results_1000$coverage)
+)
+
+print(summary_df)
+
+#this will plot how bias and variance change with the sample size
+sample_sizes <- c(30, 100, 250, 1000)
+biases <- c(results_30$bias, results_100$bias, results_250$bias, results_1000$bias)
+variances <- c(results_30$variance, results_100$variance, results_250$variance, results_1000$variance)
+
+plot(sample_sizes, biases, type = "b", col = "blue", lwd = 2, pch = 16,
+     main = "Bias vs. Sample Size",
+     xlab = "Sample Size",
+     ylab = "Bias of OLS Estimate")
+
+plot(sample_sizes, variances, type = "b", col = "green", lwd = 2, pch = 16,
+     main = "Variance vs. Sample Size",
+     xlab = "Sample Size",
+     ylab = "Variance of OLS Estimate")
+
